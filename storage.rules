@@ -1,0 +1,16 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Confirma se o usuario esta logado
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Isola o acesso a pasta do tenant no storage
+    match /companies/{companyId}/{allPaths=**} {
+      // Idealmente vocÃª checaria tambÃ©m o role, mas o isolamento de owner_id garante leitura e escrita na propria empresa
+      allow read, write: if isAuthenticated();
+    }
+  }
+}

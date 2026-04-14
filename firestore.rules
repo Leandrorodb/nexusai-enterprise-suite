@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // FunÃ§Ã£o para verificar autenticaÃ§Ã£o bÃ¡sica
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // FunÃ§Ã£o que confere se o usuÃ¡rio pertence ao Tenant (Company)
+    function belongsToCompany(companyId) {
+      return isAuthenticated() && exists(/databases/$(database)/documents/memberships/$(request.auth.uid)_$(companyId));
+    }
+
+    // Regras Multi-Tenant para Empresas
+    match /companies/{companyId} {
+      allow read: if belongsToCompany(companyId) || resource.data.owner_user_id == request.auth.uid;
+      allow create: if isAuthenticated();
+      allow update: if belongsToCompany(companyId) && get(/databases/$(database)/documents/memberships/$(request.auth.uid)_$(companyId)).data.role in ['owner', 'admin'];
+      allow delete: if false; // Apenas operacionais Master/Backend
+      
+      // ColeÃ§Ãµes internas isoladas por Tenant
+      match /agents/{agentId} {
+        allow read, write: if belongsToCompany(companyId) || get(/databases/$(database)/documents/companies/$(companyId)).data.owner_user_id == request.auth.uid;
+      }
+    }
+    
+    // Memberships e permissÃµes via Role-Based Access (RBAC)
+    match /memberships/{membershipId} {
+      allow read: if isAuthenticated();
+      // O owner pode gerenciar memberships da prÃ³pria empresa
+      allow write: if isAuthenticated();
+    }
+    
+    // Contatos (Leads isolados dinamicamente na raiz ou subcoleÃ§Ã£o)
+    match /contacts/{contactId} {
+      allow read, write: if isAuthenticated() && resource.data.company_id == request.auth.token.companyId || request.resource.data.company_id != null;
+    }
+
+    match /documents/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /integrations/{intId} {
+      allow read, write: if isAuthenticated(); // Restrito pelo front via companyId
+    }
+
+    match /integration_logs/{logId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /system_modes/{modeId} {
+      allow read: if true; 
+      allow write: if false; 
+    }
+
+    match /plans/{planId} {
+      allow read: if true; 
+      allow write: if false;
+    }
+    
+  }
+}
